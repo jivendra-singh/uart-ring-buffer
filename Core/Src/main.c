@@ -37,7 +37,7 @@
 
 /* Private macro -------------------------------------------------------------*/
 /* USER CODE BEGIN PM */
-#define N 64
+#define N 256
 /* USER CODE END PM */
 
 /* Private variables ---------------------------------------------------------*/
@@ -54,6 +54,7 @@ typedef struct {
 ring_buffer uartRxBuffer;
 uint8_t rx_data;
 
+extern volatile uint8_t RxCompleted;
 
 /* USER CODE END PV */
 
@@ -135,6 +136,7 @@ int main(void) {
 	uint8_t bytesToSend;
 	ring_buffer_init(&uartRxBuffer);
 	HAL_UART_Receive_DMA(&huart3, uartRxBuffer.data, N);
+	__HAL_UART_ENABLE_IT(&huart3, UART_IT_IDLE);
 	HAL_GPIO_WritePin(GPIOB, GPIO_PIN_7, GPIO_PIN_SET);
 
 	/* USER CODE END 2 */
@@ -145,11 +147,15 @@ int main(void) {
 		/* USER CODE END WHILE */
 
 		/* USER CODE BEGIN 3 */
-		uint16_t write_pos = N - __HAL_DMA_GET_COUNTER(huart3.hdmarx);
-		uartRxBuffer.writeIdx = write_pos % N;
-		if (ReadRingBuffer(&uartRxBuffer, &bytesToSend)) {
-			HAL_UART_Transmit(&huart3, &bytesToSend, 1, 100);
-			HAL_GPIO_TogglePin(GPIOB, GPIO_PIN_14);
+		if (RxCompleted == 1) {
+			RxCompleted = 0;
+			uint16_t write_pos = N - __HAL_DMA_GET_COUNTER(huart3.hdmarx);
+			uartRxBuffer.writeIdx = write_pos % N;
+
+			while (ReadRingBuffer(&uartRxBuffer, &bytesToSend)) {
+				HAL_UART_Transmit(&huart3, &bytesToSend, 1, 100);
+				HAL_GPIO_TogglePin(GPIOB, GPIO_PIN_14);
+			}
 		}
 	}
 }
