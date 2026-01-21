@@ -42,24 +42,25 @@
 
 /* Private variables ---------------------------------------------------------*/
 UART_HandleTypeDef huart3;
+DMA_HandleTypeDef hdma_usart3_rx;
 
 /* USER CODE BEGIN PV */
 typedef struct {
 	uint8_t data[N];
-	volatile int readIdx;
-	volatile int writeIdx;
+	volatile uint16_t readIdx;
+	volatile uint16_t writeIdx;
 } ring_buffer;
 
 ring_buffer uartRxBuffer;
 uint8_t rx_data;
-volatile uint8_t RxCompleted = 0;
-uint8_t tx_buffer[N];
-uint16_t tx_count = 0;
+
+
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
 void SystemClock_Config(void);
 static void MX_GPIO_Init(void);
+static void MX_DMA_Init(void);
 static void MX_USART3_UART_Init(void);
 /* USER CODE BEGIN PFP */
 
@@ -92,11 +93,9 @@ void WriteRingBuffer(ring_buffer *rb, uint8_t *data) {
 }
 
 void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart) {
-	if (huart->Instance == USART3) {
-		WriteRingBuffer(&uartRxBuffer, &rx_data);
-
-		HAL_UART_Receive_IT(huart, &rx_data, 1);
-	}
+	/*
+	 *	In DMA mode, there is no requirement of Rx Complete Callback.
+	 */
 }
 
 /* USER CODE END 0 */
@@ -129,15 +128,13 @@ int main(void) {
 
 	/* Initialize all configured peripherals */
 	MX_GPIO_Init();
+	MX_DMA_Init();
 	MX_USART3_UART_Init();
 	/* USER CODE BEGIN 2 */
 
 	uint8_t bytesToSend;
-
 	ring_buffer_init(&uartRxBuffer);
-
-	HAL_UART_Receive_IT(&huart3, &rx_data, 1);
-
+	HAL_UART_Receive_DMA(&huart3, uartRxBuffer.data, N);
 	HAL_GPIO_WritePin(GPIOB, GPIO_PIN_7, GPIO_PIN_SET);
 
 	/* USER CODE END 2 */
@@ -148,14 +145,11 @@ int main(void) {
 		/* USER CODE END WHILE */
 
 		/* USER CODE BEGIN 3 */
-		if (ReadRingBuffer(&uartRxBuffer, &bytesToSend))
-
-		{
-
+		uint16_t write_pos = N - __HAL_DMA_GET_COUNTER(huart3.hdmarx);
+		uartRxBuffer.writeIdx = write_pos % N;
+		if (ReadRingBuffer(&uartRxBuffer, &bytesToSend)) {
 			HAL_UART_Transmit(&huart3, &bytesToSend, 1, 100);
-
 			HAL_GPIO_TogglePin(GPIOB, GPIO_PIN_14);
-
 		}
 	}
 }
@@ -227,6 +221,21 @@ static void MX_USART3_UART_Init(void) {
 	/* USER CODE BEGIN USART3_Init 2 */
 
 	/* USER CODE END USART3_Init 2 */
+
+}
+
+/**
+ * Enable DMA controller clock
+ */
+static void MX_DMA_Init(void) {
+
+	/* DMA controller clock enable */
+	__HAL_RCC_DMA1_CLK_ENABLE();
+
+	/* DMA interrupt init */
+	/* DMA1_Stream1_IRQn interrupt configuration */
+	HAL_NVIC_SetPriority(DMA1_Stream1_IRQn, 0, 0);
+	HAL_NVIC_EnableIRQ(DMA1_Stream1_IRQn);
 
 }
 
