@@ -1,0 +1,8 @@
+Debug/
+.settings/
+*.elf
+*.hex
+*.bin
+*.map
+*.o
+*.d
